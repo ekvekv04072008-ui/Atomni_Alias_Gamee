@@ -1,0 +1,224 @@
+
+<!DOCTYPE html>
+<html lang="hy">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>💣 Atomni Alias</title>
+
+<style>
+:root{
+  --glass:rgba(255,255,255,0.12);
+  --g1:#ff3cac;
+  --g2:#784ba0;
+  --g3:#2b86c5;
+  --ok:#00ff9c;
+  --bad:#ff4d4d;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  min-height:100vh;
+  background:linear-gradient(135deg,#0f1025,#1a1d40);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial;
+  color:white;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.window{
+  width:100%;
+  max-width:420px;
+  padding:22px;
+  border-radius:26px;
+  background:linear-gradient(135deg,var(--glass),rgba(255,255,255,0.05));
+  backdrop-filter:blur(18px);
+  box-shadow:0 30px 80px rgba(0,0,0,.5);
+  display:none;
+}
+.window.active{display:block}
+h1,h2{text-align:center}
+button{
+  width:100%;
+  padding:14px;
+  margin-top:12px;
+  border:none;
+  border-radius:18px;
+  font-size:17px;
+  cursor:pointer;
+}
+.primary{
+  background:linear-gradient(135deg,var(--g1),var(--g2),var(--g3));
+  color:white;
+}
+.good{background:var(--ok);color:black}
+.bad{background:var(--bad);color:white}
+input,textarea{
+  width:100%;
+  padding:12px;
+  margin-top:10px;
+  border-radius:14px;
+  border:none;
+}
+.timer{font-size:40px;text-align:center}
+.word{font-size:44px;text-align:center;font-weight:800;margin:20px 0}
+.score{text-align:center;font-size:15px}
+</style>
+</head>
+
+<body>
+
+<div id="menu" class="window active">
+  <h1>💣 Atomni Alias</h1>
+  <input id="t1" placeholder="🔴 Թիմ 1 անուն">
+  <input id="t2" placeholder="⚫ Թիմ 2 անուն">
+  <button class="primary" onclick="openModes()">🎮 Ռեժիմ</button>
+</div>
+
+<div id="modes" class="window">
+  <h2>🎛 Ռեժիմ</h2>
+  <button class="primary" onclick="selectMode('default')">📦 Ծրագրի բառերով</button>
+  <button class="primary" onclick="selectMode('custom')">✍️ Սեփական բառերով</button>
+</div>
+
+<div id="custom" class="window">
+  <h2>✍️ Սեփական բառեր</h2>
+  <textarea id="customWords" rows="5"
+    placeholder="Բառերը կարող ես գրել ստորակետերով կամ նոր տողով"></textarea>
+  <button class="primary" onclick="startGame()">🚀 Սկսել խաղը</button>
+</div>
+
+<div id="between" class="window">
+  <h2 id="betweenText"></h2>
+  <button class="primary" onclick="startTurn()">▶ Սկսել</button>
+</div>
+
+<div id="game" class="window">
+  <h2 id="teamTitle"></h2>
+  <div class="timer" id="time">30</div>
+  <div class="word" id="word">—</div>
+  <button class="good" onclick="correct()">✅ Ճիշտ</button>
+  <button class="bad" onclick="skip()">⏭ Անցնել</button>
+  <div class="score" id="score"></div>
+</div>
+
+<div id="end" class="window">
+  <h1>🏆</h1>
+  <h2 id="winner"></h2>
+  <div id="finalScore" class="score"></div>
+  <button class="primary" onclick="goMenu()">🔁 Վերադառնալ Menu</button>
+</div>
+
+<script>
+const DEFAULT_WORDS = [
+  "Armenak","Apollon","Lideri dem","Sad","1in Dproc","2rd Dproc",
+  "Footballi dasht","Vahei Kompnoc","Noshenc hogh","Choko","Like",
+  "Dacheq","Atomakayan","Domikner","RudAr","Armiki Budka","Anoi Xanut",
+  "Hanrakacaran","Hanrakacarani Mankapartez","Msi Passaj","Kentronakan",
+  "Kentronakani Moyka","Bdzeqi Krug","Irai krug","Taki gic",
+  "Unity Wedding Hall","Biliardnoc","24/7","Trasi Moyka","Kangar",
+  "Qotejner","Krpak","Metsamor City","Exevnineri taki skameykeq"
+];
+
+let mode="default";
+let words=[];
+let usedWords=[[],[]];
+let teams=[], scores=[0,0];
+let teamIndex=0;
+let time=30, timer=null;
+let currentWord="";
+
+function show(id){
+  document.querySelectorAll(".window").forEach(w=>w.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function openModes(){
+  teams=[t1.value||"Թիմ 1", t2.value||"Թիմ 2"];
+  show("modes");
+}
+
+function selectMode(m){
+  mode=m;
+  if(m==="custom") show("custom");
+  else startGame();
+}
+
+function startGame(){
+  words = mode==="custom"
+    ? customWords.value
+        .split(/[\n,]+/)
+        .map(w=>w.trim())
+        .filter(w=>w)
+    : [...DEFAULT_WORDS];
+
+  usedWords=[[],[]];
+  scores=[0,0];
+  teamIndex=0;
+  startTurn();
+}
+
+function startTurn(){
+  time=30;
+  show("game");
+  teamTitle.innerText="🎮 "+teams[teamIndex];
+  updateScore();
+  nextWord();
+  clearInterval(timer);
+  timer=setInterval(()=>{
+    time--;
+    document.getElementById("time").innerText=time;
+    if(time<=0) finishTurn();
+  },1000);
+}
+
+function nextWord(){
+  const avail = words.filter(
+    w => !usedWords[teamIndex].includes(w)
+  );
+  if(!avail.length){ finishTurn(); return; }
+  currentWord = avail[Math.floor(Math.random()*avail.length)];
+  word.innerText = currentWord;
+}
+
+function correct(){
+  scores[teamIndex]++;
+  usedWords[teamIndex].push(currentWord);
+  updateScore();
+  nextWord();
+}
+
+function skip(){
+  nextWord();
+}
+
+function finishTurn(){
+  clearInterval(timer);
+  if(teamIndex===0){
+    teamIndex=1;
+    betweenText.innerText="➡️ "+teams[1]+" — Սկսե՞լ";
+    show("between");
+  }else{
+    endGame();
+  }
+}
+
+function updateScore(){
+  score.innerText=`🔴 ${teams[0]} ${scores[0]} | ⚫ ${teams[1]} ${scores[1]}`;
+}
+
+function endGame(){
+  show("end");
+  let win = scores[0]>scores[1]?teams[0]:scores[1]>scores[0]?teams[1]:"🤝 Ոչ ոքի";
+  winner.innerText="Հաղթող՝ "+win;
+  finalScore.innerHTML=
+    `🔴 ${teams[0]} — ${scores[0]}<br>⚫ ${teams[1]} — ${scores[1]}`;
+}
+
+function goMenu(){
+  show("menu");
+}
+</script>
+
+</body>
+</html>
